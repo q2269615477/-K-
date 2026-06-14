@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title><!--STOCK_NAME--> 逐K量价分析 (<!--DATE_RANGE-->)</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+/* ===== BASE STYLES ===== */
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f5f5f5;color:#333;line-height:1.6}
+.header{background:linear-gradient(135deg,#1a237e,#283593);color:#fff;padding:30px 40px}
+.header h1{font-size:24px;margin-bottom:4px}
+.header .sub{font-size:14px;opacity:.85;margin-top:4px}
+.header .stats{display:flex;gap:30px;margin-top:20px;flex-wrap:wrap}
+.stat-box{background:rgba(255,255,255,.12);padding:12px 20px;border-radius:8px;min-width:120px}
+.stat-box .val{font-size:22px;font-weight:700}
+.stat-box .lbl{font-size:11px;opacity:.7}
+.stat-up{color:#ff6b6b}.stat-down{color:#51cf66}
+.container{max-width:1400px;margin:0 auto;padding:20px}
+
+/* ===== CARD STYLES ===== */
+.card{background:#fff;border-radius:12px;padding:24px;margin-bottom:20px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.card h2{font-size:18px;margin-bottom:16px;color:#1a237e;border-bottom:2px solid #e8eaf6;padding-bottom:8px}
+
+/* ===== CHART STYLES ===== */
+.chart-wrap{position:relative;height:400px;margin:10px 0}
+.phase-legend{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+.phase-tag{padding:4px 12px;border-radius:4px;font-size:12px;color:#fff;font-weight:600}
+
+/* ===== TABLE STYLES ===== */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{background:#1a237e;color:#fff;padding:8px 6px;text-align:center;font-weight:600;position:sticky;top:0;z-index:1}
+td{padding:6px;text-align:center;border-bottom:1px solid #e0e0e0}
+tr:hover td{background:#f5f5ff}
+.highlight-row td{background:#fff3e0!important;font-weight:600}
+.highlight-sc td{background:#fce4ec!important;font-weight:600}
+.highlight-sos td{background:#e8f5e9!important;font-weight:600}
+.highlight-bc td{background:#fff8e1!important;font-weight:600}
+.highlight-sow td{background:#ffebee!important;font-weight:600}
+.analysis-cell{text-align:left;font-size:12px;max-width:320px;line-height:1.45}
+
+/* ===== TAG STYLES ===== */
+.tag{display:inline-block;padding:1px 6px;border-radius:3px;font-size:11px;margin:1px 2px;font-weight:600}
+.tag-bull{background:#c8e6c9;color:#1b5e20}
+.tag-bear{background:#ffcdd2;color:#b71c1c}
+.tag-warn{background:#ffe0b2;color:#e65100}
+.tag-obs{background:#bbdefb;color:#0d47a1}
+.tag-phase{background:#e1bee7;color:#4a148c}
+
+/* ===== PHASE SUMMARY STYLES ===== */
+.summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.summary-card{border-left:4px solid #1a237e;padding:12px 16px;border-radius:8px;background:#fafafa}
+.summary-card h3{font-size:14px;margin-bottom:8px}
+.summary-card p{font-size:12px;color:#555;line-height:1.55}
+.summary-card.warn{border-left-color:#ff9800;background:#fff8e1}
+.summary-card.danger{border-left-color:#f44336;background:#ffebee}
+
+/* ===== SCENARIO STYLES ===== */
+.scenario-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px;margin:16px 0}
+.scenario-card{border-radius:12px;padding:20px;position:relative;overflow:hidden}
+.scenario-card h3{font-size:16px;margin-bottom:4px;display:flex;align-items:center;gap:8px}
+.scenario-card .pct{font-size:36px;font-weight:800;margin:8px 0}
+.scenario-card .path{font-size:13px;color:#555;line-height:1.7;margin:12px 0}
+.scenario-card .confirm{font-size:12px;background:rgba(0,0,0,.06);padding:10px;border-radius:6px;margin-top:12px;line-height:1.6}
+.scenario-card .confirm-title{font-weight:700;margin-bottom:4px}
+.scn-bull{border:2px solid #c62828;background:linear-gradient(135deg,#fff5f5,#fff)}
+.scn-bull .pct{color:#c62828}
+.scn-neutral{border:2px solid #ff9800;background:linear-gradient(135deg,#fff8e1,#fff)}
+.scn-neutral .pct{color:#ff9800}
+.scn-bear{border:2px solid #1b5e20;background:linear-gradient(135deg,#e8f5e9,#fff)}
+.scn-bear .pct{color:#1b5e20}
+.scn-crash{border:2px solid #f44336;background:linear-gradient(135deg,#ffebee,#fff)}
+.scn-crash .pct{color:#f44336}
+.prob-bar{height:8px;border-radius:4px;margin-top:6px}
+.signals-list{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.signal-item{display:flex;align-items:flex-start;gap:8px;font-size:12px;line-height:1.5}
+.signal-num{min-width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#fff}
+
+/* ===== LEVEL/EVIDENCE STYLES ===== */
+.desc-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;font-size:13px}
+.kv{padding:8px;background:#f5f5f5;border-radius:6px}
+.kv .key{font-weight:700;color:#1a237e}
+.evidence-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+
+/* ===== TAB STYLES ===== */
+.tabs{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.tab{padding:6px 16px;border-radius:6px;border:1px solid #ccc;background:#fff;cursor:pointer;font-size:13px;transition:.2s}
+.tab:hover,.tab.active{background:#1a237e;color:#fff;border-color:#1a237e}
+.tab-content{display:none}
+.tab-content.active{display:block}
+</style>
+</head>
+<body>
+
+<!-- ===== HEADER ===== -->
+<div class="header">
+<h1><!--STOCK_NAME--> — 逐K量价分析</h1>
+<div class="sub">分析框架：威科夫操盘法 + 量价操盘系统 | <!--DATE_RANGE--></div>
+<div class="stats">
+<!--STAT_BOXES-->
+</div>
+</div>
+
+<div class="container">
+
+<!-- ===== SECTION 1: CHARTS ===== -->
+<div class="card" id="overview">
+<h2>全局走势概览</h2>
+<div class="chart-wrap"><canvas id="mainChart"></canvas></div>
+<div class="phase-legend" id="phaseLegend"></div>
+<div class="chart-wrap"><canvas id="volChart"></canvas></div>
+</div>
+
+<!-- ===== SECTION 2: PHASE PANORAMA SUMMARY ===== -->
+<div class="card" id="phaseSummary">
+<h2>阶段划分与关键判断</h2>
+<div class="summary-grid">
+<!--PHASE_CARDS-->
+</div>
+</div>
+
+<!-- ===== SECTION 3: SCENARIO PROBABILITY ANALYSIS ===== -->
+<div class="card" id="scenarioAnalysis">
+<h2>未来走势概率推演（基于量价框架）</h2>
+<p style="font-size:13px;color:#555;margin-bottom:16px">
+基准价：<b><!--BASE_PRICE--></b>（<!--BASE_DATE-->收盘） | 依据：威科夫三大法则 + <!--SIGNAL_CHAIN-->信号链 + 量价配合逻辑 | 以下为基于量价信号的<b>客观概率推演</b>，非预测，仅供策略参考
+</p>
+
+<div class="scenario-grid">
+<!--SCENARIO_CARDS-->
+</div>
+
+<!-- KEY LEVELS -->
+<div style="margin-top:24px;background:#f5f5f5;border-radius:10px;padding:20px">
+<h3 style="font-size:15px;margin-bottom:12px;color:#1a237e">关键博弈位</h3>
+<div class="desc-grid">
+<!--KEY_LEVELS-->
+</div>
+</div>
+
+<!-- EVIDENCE MATRIX -->
+<div style="margin-top:20px">
+<h3 style="font-size:15px;margin-bottom:8px;color:#1a237e">多空证据权重矩阵</h3>
+<div class="evidence-grid">
+<!--EVIDENCE_BULL-->
+<!--EVIDENCE_BEAR-->
+</div>
+<!--JUDGMENT_BOX-->
+</div>
+</div>
+
+<!-- ===== SECTION 4: PER-CANDLE TABLE ===== -->
+<div class="card" id="detailTable">
+<h2>逐K详细分析表（<!--FOCUS_DATE_RANGE-->）</h2>
+<p style="font-size:12px;color:#888;margin-bottom:12px">
+<span class="tag tag-bull">多</span>看涨信号 | <span class="tag tag-bear">空</span>看跌信号 | <span class="tag tag-warn">警</span>预警信号 | <span class="tag tag-obs">观</span>观察等待 | <span class="tag tag-phase">阶段</span>阶段标注
+</p>
+<div style="overflow-x:auto;max-height:80vh;overflow-y:auto">
+<table>
+<thead>
+<tr>
+<th>日期</th><th>开盘</th><th>收盘</th><th>最高</th><th>最低</th><th>量(手)</th>
+<th>阴/阳</th><th>K线类型</th><th>量级</th><th>信号标签</th><th style="min-width:300px">威科夫/量价分析</th>
+</tr></thead>
+<tbody id="tableBody"></tbody>
+</table>
+</div>
+</div>
+
+</div>
+
+<script>
+// ======== DATA ========
+// Format: {date, o(open), c(close), h(high), l(low), v(volume), d(direction: "阳"/"阴"),
+//          bt(barType: "WRB"/"NR"/"UT+SPRING" etc), vl(volLabel: "正常"/"放量"/"缩量"/"天量"),
+//          sig([]: "多"/"空"/"警"/"观"/"NS"/"ND"/"SOS"/"JOC"/"BC"/"SOW"),
+//          phase(string), pcol(hex color), an(analysis text)}
+const bars = [/*BARS_DATA*/];
+
+// Phase color map
+const phaseColors = {/*PHASE_COLORS*/};
+
+// ======== CHARTS ========
+const dates = bars.map(b=>b.date);
+const closes = bars.map(b=>b.c);
+
+// Price chart
+const ctx1 = document.getElementById('mainChart').getContext('2d');
+new Chart(ctx1, {
+  type:'line', data:{labels:dates,datasets:[{label:'收盘价',data:closes,borderColor:'#c62828',backgroundColor:'rgba(198,40,40,0.08)',borderWidth:2,pointRadius:0,fill:true,tension:0.1}]},
+  options:{responsive:true,maintainAspectRatio:false,interaction:{intersect:false,mode:'index'},
+    plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>'收盘: '+ctx.parsed.y.toFixed(2)}}},
+    scales:{x:{grid:{display:false},ticks:{maxTicksLimit:20,font:{size:10}}},y:{position:'right',grid:{color:'#e0e0e0'},ticks:{callback:v=>v.toFixed(0)}}}}
+});
+
+// Volume chart
+const volumes = bars.map(b=>b.v);
+const volColors = bars.map((b,i)=>{if(i===0)return b.d==='阳'?'#c62828':'#1b5e20';return b.c>=bars[i-1].c?'#c62828':'#1b5e20';});
+const ctx2 = document.getElementById('volChart').getContext('2d');
+new Chart(ctx2, {
+  type:'bar',data:{labels:dates,datasets:[{label:'成交量',data:volumes,backgroundColor:volColors,borderWidth:0}]},
+  options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+    scales:{x:{grid:{display:false},ticks:{maxTicksLimit:20,font:{size:10}}},y:{position:'right',grid:{color:'#e0e0e0'},ticks:{callback:v=>(v/10000).toFixed(0)+'万'}}}}
+});
+
+// Phase legend
+const legendDiv = document.getElementById('phaseLegend');
+const uniquePhases = [...new Set(bars.map(b=>b.phase))];
+uniquePhases.forEach(p=>{const t=document.createElement('span');t.className='phase-tag';t.style.background=phaseColors[p]||'#999';t.textContent=p;legendDiv.appendChild(t);});
+
+// ======== TABLE ========
+const tbody = document.getElementById('tableBody');
+
+function getRowClass(b) {
+  const s = b.sig||[];
+  if(s.includes('SOW')) return 'highlight-sow';
+  if(s.includes('BC')) return 'highlight-bc';
+  if(s.includes('SOS')) return 'highlight-sos';
+  if(s.includes('JOC')) return 'highlight-row';
+  if(s.includes('SC')) return 'highlight-sc';
+  return '';
+}
+
+function getSigTags(s) {
+  if(!s||!s.length) return '';
+  return s.map(t=>{
+    let cls='';
+    if(t==='多') cls='tag-bull';
+    else if(t==='空') cls='tag-bear';
+    else if(t==='警') cls='tag-warn';
+    else if(t==='观') cls='tag-obs';
+    else if(t==='SOS'||t==='JOC') cls='tag-bull';
+    else if(t==='BC'||t==='SOW'||t==='ND') cls='tag-warn';
+    else if(t==='NS') cls='tag-bull';
+    else cls='tag-obs';
+    return `<span class="tag ${cls}">${t}</span>`;
+  }).join(' ');
+}
+
+bars.forEach(b=>{
+  const tr = document.createElement('tr');
+  tr.className = getRowClass(b);
+  const isFocus = /*FOCUS_CONDITION*/;
+  const dateStyle = isFocus ? 'font-weight:700;color:#1a237e' : 'color:#888';
+  tr.innerHTML = `
+    <td style="${dateStyle}">${b.date}</td>
+    <td>${b.o.toFixed(0)}</td>
+    <td style="font-weight:600;color:${b.d==='阳'?'#c62828':'#1b5e20'}">${b.c.toFixed(0)}</td>
+    <td>${b.h.toFixed(0)}</td>
+    <td>${b.l.toFixed(0)}</td>
+    <td>${(b.v/10000).toFixed(1)}万</td>
+    <td style="color:${b.d==='阳'?'#c62828':'#1b5e20'};font-weight:600">${b.d}</td>
+    <td style="font-size:11px">${b.bt||'-'}</td>
+    <td>${b.vl||'-'}</td>
+    <td>${getSigTags(b.sig)}</td>
+    <td class="analysis-cell">${b.an}</td>
+  `;
+  tbody.appendChild(tr);
+});
+</script>
+
+</body>
+</html>
